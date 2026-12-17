@@ -1,0 +1,20 @@
+# Environment & secrets
+.env
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local data lake binaries (keep manifests, ignore large downloaded imagery)
+tng100_lake/raw/
+tng100_lake/validated/
+tng100_lake/curated/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
