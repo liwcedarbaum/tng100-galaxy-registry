@@ -1,0 +1,18 @@
+{
+  "model_version": "resnet18-pca-gmm-k4-20261218",
+  "num_images": 301,
+  "pca_variance_explained": 0.5929,
+  "silhouette_scores_by_k": {
+    "3": 0.2147,
+    "4": 0.2528
+  },
+  "selected_k": 4,
+  "best_silhouette": 0.2528,
+  "class_distribution": {
+    "0": 8,
+    "1": 102,
+    "2": 32,
+    "3": 115,
+    "4": 44
+  }
+}
