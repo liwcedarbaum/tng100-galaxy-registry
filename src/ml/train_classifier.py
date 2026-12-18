@@ -2,9 +2,10 @@
 """
 TNGTrading — Part III Unsupervised Galaxy Morphology Classifier
 Extracts 512-dim pretrained ResNet-18 visual embeddings from curated 224x224
-PNGs, reduces dimensionality with PCA, selects optimal K-Means clusters
-(k in {3, 4}) via Silhouette Score, applies the DIKW >= 0.70 confidence gate,
-and optionally updates PostgreSQL + ODS materialized views.
+PNGs, reduces dimensionality with PCA, fits a Gaussian Mixture Model (GMM)
+selecting k in {3, 4} via Silhouette Score, uses native GMM posterior
+probabilities (`predict_proba`) for the DIKW >= 0.70 confidence gate, and
+optionally updates PostgreSQL + ODS materialized views.
 
 Usage:
     python src/ml/train_classifier.py            # train & save model artifact only
@@ -23,9 +24,9 @@ import numpy as np
 import torch
 from dotenv import load_dotenv
 from PIL import Image
-from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 from sklearn.metrics import silhouette_score
+from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
 from torchvision import models, transforms
 
@@ -169,33 +170,33 @@ def train_and_classify(write_db: bool = False) -> None:
     scaler = StandardScaler()
     X_scaled = scaler.fit_transform(X_raw)
 
-    pca = PCA(n_components=min(16, X_scaled.shape[0] - 1, X_scaled.shape[1]), random_state=42)
+    pca = PCA(n_components=min(8, X_scaled.shape[0] - 1, X_scaled.shape[1]), random_state=42)
     X_pca = pca.fit_transform(X_scaled)
 
-    # Select best k in {3, 4} maximizing Silhouette Score
-    scores, best_k, best_sil, best_km = {}, 3, -1.0, None
+    # Fit Gaussian Mixture Model for k in {3, 4}, picking highest Silhouette Score
+    scores, best_k, best_sil, best_gmm = {}, 3, -1.0, None
     for k in (3, 4):
-        km = KMeans(n_clusters=k, n_init=20, random_state=42)
-        sil = float(silhouette_score(X_pca, km.fit_predict(X_pca)))
+        gmm = GaussianMixture(n_components=k, covariance_type="diag", n_init=10, random_state=42)
+        labels = gmm.fit_predict(X_pca)
+        sil = float(silhouette_score(X_pca, labels))
         scores[k] = round(sil, 4)
         if sil > best_sil:
-            best_k, best_sil, best_km = k, sil, km
+            best_k, best_sil, best_gmm = k, sil, gmm
 
-    # Softmax-distance confidence & DIKW >= 0.70 gate
-    dists = best_km.transform(X_pca)
-    logits = -dists / (0.5 * (np.median(dists) + 1e-6))
-    probs = np.exp(logits - logits.max(axis=1, keepdims=True))
-    confidences = (probs / probs.sum(axis=1, keepdims=True)).max(axis=1)
+    # Native calibrated posterior probabilities from GMM -> DIKW >= 0.70 gate
+    probs = best_gmm.predict_proba(X_pca)
+    raw_clusters = probs.argmax(axis=1)
+    confidences = probs.max(axis=1)
 
-    model_version = f"resnet18-pca-kmeans-k{best_k}-{datetime.now(timezone.utc).strftime('%Y%m%d')}"
+    model_version = f"resnet18-pca-gmm-k{best_k}-{datetime.now(timezone.utc).strftime('%Y%m%d')}"
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     joblib.dump(
-        {"scaler": scaler, "pca": pca, "kmeans": best_km, "model_version": model_version},
+        {"scaler": scaler, "pca": pca, "gmm": best_gmm, "model_version": model_version},
         MODEL_DIR / "galaxy_cluster_model.joblib",
     )
 
     preds = []
-    for p, cl, conf in zip(paths, best_km.labels_, confidences):
+    for p, cl, conf in zip(paths, raw_clusters, confidences):
         cid = int(cl) + 1 if float(conf) >= CONFIDENCE_THRESHOLD else 0
         preds.append({"galaxy_id": int(p.stem), "class_id": cid, "confidence": round(float(conf), 4)})
 
