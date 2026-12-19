@@ -72,7 +72,7 @@
     <nav>
       <a href="{{ url_for('index', tab='catalog') }}" class="{{ 'active' if tab == 'catalog' }}">Storefront Catalog</a>
       <a href="{{ url_for('index', tab='orders') }}" class="{{ 'active' if tab == 'orders' }}">Orders &amp; Price History</a>
-      <a href="{{ url_for('index', tab='pipeline') }}" class="{{ 'active' if tab == 'pipeline' }}">Admin: Pipeline</a>    </nav>
+    </nav>
   </header>
 
   <div class="container">
@@ -213,44 +213,6 @@
         {% endif %}
       </div>
 
-    {% elif tab == 'pipeline' %}
-      <div class="panel">
-        <h2>Active ML Model &amp; DIKW Governance Status</h2>
-        {% if metrics %}
-          <div class="meta" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); font-size:0.9rem; gap:10px;">
-            <div>Model Version: <code>{{ metrics.model_version }}</code></div>
-            <div>Training Images: <strong>{{ metrics.num_images }}</strong></div>
-            <div>Selected k: <strong>{{ metrics.selected_k }}</strong> (Silhouette: <strong>{{ metrics.best_silhouette }}</strong>)</div>
-            <div>PCA Explained Variance: <strong>{{ "%.1f"|format(metrics.pca_variance_explained * 100) }}%</strong></div>
-          </div>
-        {% else %}
-          <p style="color:var(--muted);">No training_metrics.json found yet.</p>
-        {% endif %}
-
-        <form method="post" action="{{ url_for('trigger_retrain') }}" style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-          <button class="btn" type="submit">Scan Data Lake &amp; Re-Train</button>
-          <label style="font-size:0.86rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
-            <input type="checkbox" name="force" value="1" /> Force full re-train even if no files changed
-          </label>
-        </form>
-      </div>
-
-      <div class="panel">
-        <h2>Ingest New Unstructured Galaxy Cutout (Live Re-Training Demo)</h2>
-        <p style="color:var(--muted);font-size:0.88rem;margin-bottom:14px;">
-          Upload a PNG cutout for an unimaged galaxy to validate it, compute its SHA-256 hash, register it in <code>ASSET</code>, and trigger seamless GMM re-training &amp; scarcity re-pricing.
-        </p>
-        <form method="post" action="{{ url_for('upload_cutout') }}" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-          <select name="galaxy_id" required style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 10px;">
-            <option value="">Select Unimaged Galaxy...</option>
-            {% for gid in unimaged_sample %}
-              <option value="{{ gid }}">Galaxy #{{ gid }}</option>
-            {% endfor %}
-          </select>
-          <input type="file" name="image_file" accept=".png,image/png" required style="color:var(--muted);font-size:0.88rem;" />
-          <button class="btn" type="submit">Upload, Hash &amp; Re-Train</button>
-        </form>
-      </div>
     {% endif %}
   </div>
 

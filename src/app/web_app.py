@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
-TNGTrading — Part IV End-to-End Flask + SQLAlchemy ORM Web Application
-Provides:
-  1. Storefront Catalog (reads from ODS mv_available_catalog with filters & live prices)
-  2. Atomic Deed Checkout (SQLAlchemy transaction + SELECT FOR UPDATE single-ownership lock
+TNGTrading — Part IV End-to-End Flask + SQLAlchemy ORM Storefront
+Customer-facing web application cleanly separated from backend ML pipelines:
+  1. Storefront Catalog (reads from ODS mv_available_catalog with filters,
+     prefix ID search, live scarcity prices, and Data Lake cutout images)
+  2. Atomic Deed Checkout (SQLAlchemy transaction + SELECT FOR UPDATE row lock
      + live scarcity re-pricing & materialized view refresh)
-  3. Order Receipts & Append-Only Valuation History (eager-loaded with joinedload to avoid N+1)
-  4. Data Lake & ML Pipeline Console (upload new PNG cutout or trigger incremental re-training)
+  3. Orders & Price History (eager-loaded with joinedload to eliminate N+1 queries)
 
 Usage:
     python src/app/web_app.py
     Open http://127.0.0.1:5000
 """
 
-import json
+import math
 import secrets
 import sys
 from decimal import Decimal
@@ -32,24 +32,70 @@ from src.app.models import (
     Customer,
     CustomerOrder,
     Galaxy,
-    GalaxyClass,
     OrderItem,
     SessionLocal,
     Valuation,
 )
-from src.ml.train_classifier import recompute_scarcity_and_valuations
-from src.pipeline.auto_retrain import CURATED_DIR, VALIDATED_DIR, ingest_cutout_bytes, sync_lake_and_retrain
 
 app = Flask(__name__, template_folder="templates")
 app.secret_key = "tngtrading-local-dev-key"
 
-METRICS_PATH = ROOT_DIR / "models" / "training_metrics.json"
+VALIDATED_DIR = ROOT_DIR / "tng100_lake" / "validated"
+CURATED_DIR = ROOT_DIR / "tng100_lake" / "curated"
 
 
-def _load_metrics() -> dict:
-    if METRICS_PATH.exists():
-        return json.loads(METRICS_PATH.read_text(encoding="utf-8"))
-    return {}
+def recompute_scarcity_and_valuations(cur) -> int:
+    """Recomputes class scarcity multipliers, appends new valuations, and refreshes ODS views."""
+    cur.execute("SELECT COUNT(*) FROM galaxy WHERE is_sold = FALSE AND class_id <> 0;")
+    n_avail_total = int(cur.fetchone()[0])
+
+    cur.execute(
+        """
+        SELECT gc.class_id, COUNT(g.galaxy_id) FILTER (WHERE g.is_sold = FALSE)
+        FROM galaxy_class gc LEFT JOIN galaxy g ON g.class_id = gc.class_id
+        GROUP BY gc.class_id;
+        """
+    )
+    multipliers = {}
+    for cid, n_avail in cur.fetchall():
+        if cid == 0 or n_avail_total <= 0:
+            mult = 1.000
+        else:
+            raw = 1.0 + 0.35 * math.log(n_avail_total / (int(n_avail) + 5.0))
+            mult = round(max(1.000, min(2.500, raw)), 3)
+        multipliers[cid] = mult
+        cur.execute(
+            "UPDATE galaxy_class SET available_count = %s, scarcity_multiplier = %s, last_computed = NOW() WHERE class_id = %s;",
+            (int(n_avail), mult, cid),
+        )
+
+    cur.execute(
+        """
+        SELECT g.galaxy_id, g.class_id, v.base_price_usd, v.price_usd
+        FROM galaxy g JOIN valuation v ON v.galaxy_id = g.galaxy_id AND v.is_current = TRUE
+        WHERE g.is_sold = FALSE;
+        """
+    )
+    revalued = 0
+    for gid, cid, base_price, old_price in cur.fetchall():
+        mult = multipliers.get(cid, 1.000)
+        new_price = round(float(base_price) * mult, 2)
+        if abs(new_price - float(old_price)) >= 0.01:
+            cur.execute("UPDATE valuation SET is_current = FALSE WHERE galaxy_id = %s AND is_current = TRUE;", (gid,))
+            cur.execute(
+                """
+                INSERT INTO valuation (galaxy_id, class_id, base_price_usd, scarcity_multiplier, price_usd, is_current)
+                VALUES (%s, %s, %s, %s, %s, TRUE);
+                """,
+                (gid, cid, base_price, mult, new_price),
+            )
+            revalued += 1
+
+    for mv in ("mv_available_catalog", "mv_class_inventory_summary"):
+        cur.execute("SELECT to_regclass(%s);", (mv,))
+        if cur.fetchone()[0]:
+            cur.execute(f"REFRESH MATERIALIZED VIEW {mv};")
+    return revalued
 
 
 @app.route("/cutout/<int:galaxy_id>.png")
@@ -65,6 +111,8 @@ def serve_cutout(galaxy_id: int):
 @app.route("/")
 def index():
     tab = request.args.get("tab", "catalog")
+    if tab not in ("catalog", "orders"):
+        tab = "catalog"
     class_filter = request.args.get("class_id", "")
     imaged_only = request.args.get("imaged") == "1"
     sort_by = request.args.get("sort", "price_desc")
@@ -93,8 +141,8 @@ def index():
         if imaged_only:
             clauses.append("preview_image_uri IS NOT NULL")
         if search_gid.isdigit():
-                clauses.append("CAST(galaxy_id AS TEXT) LIKE :gid_prefix")
-                params["gid_prefix"] = f"{search_gid}%"
+            clauses.append("CAST(galaxy_id AS TEXT) LIKE :gid_prefix")
+            params["gid_prefix"] = f"{search_gid}%"
 
         catalog_sql = f"""
             SELECT galaxy_id, class_id, class_name, stellar_mass_msun,
@@ -129,17 +177,6 @@ def index():
                 .order_by(Valuation.calculated_at.desc())
             ).all()
 
-        # 5. Unimaged galaxies dropdown sample for the Upload Cutout demo form
-        unimaged_sample = db.execute(
-            text(
-                """
-                SELECT galaxy_id FROM mv_available_catalog
-                WHERE preview_image_uri IS NULL
-                ORDER BY galaxy_id ASC LIMIT 25;
-                """
-            )
-        ).scalars().all()
-
     return render_template(
         "index.html",
         tab=tab,
@@ -148,8 +185,6 @@ def index():
         orders=orders,
         history_gid=history_gid,
         history_rows=history_rows,
-        unimaged_sample=unimaged_sample,
-        metrics=_load_metrics(),
         filters={
             "class_id": class_filter,
             "imaged": imaged_only,
@@ -226,51 +261,6 @@ def purchase():
             flash(f"Checkout failed: {exc}", "error")
 
     return redirect(url_for("index", tab="orders"))
-
-
-@app.route("/pipeline/retrain", methods=["POST"])
-def trigger_retrain():
-    """Runs the automated Data Lake watcher + ML re-training pipeline."""
-    force = request.form.get("force") == "1"
-    try:
-        result = sync_lake_and_retrain(force=force)
-        if result["retrained"]:
-            flash(
-                f"Pipeline complete: scanned {result['scanned_files']} PNGs "
-                f"({result['new_or_changed']} new/changed), re-trained GMM & refreshed PostgreSQL.",
-                "success",
-            )
-        else:
-            flash(
-                f"Scanned {result['scanned_files']} PNGs — no new or modified files detected. "
-                "Check 'Force re-train' to re-fit anyway.",
-                "info",
-            )
-    except Exception as exc:
-        flash(f"Pipeline error: {exc}", "error")
-    return redirect(url_for("index", tab="pipeline"))
-
-
-@app.route("/pipeline/upload", methods=["POST"])
-def upload_cutout():
-    """Uploads a new galaxy PNG into the Data Lake, registers it via ORM, and re-trains."""
-    gid_raw = request.form.get("galaxy_id", "").strip()
-    file_obj = request.files.get("image_file")
-    if not gid_raw.isdigit() or not file_obj or not file_obj.filename:
-        flash("Select a valid Galaxy ID and PNG file to upload.", "error")
-        return redirect(url_for("index", tab="pipeline"))
-
-    try:
-        gid = int(gid_raw)
-        ingest_cutout_bytes(gid, file_obj.read(), source_url=f"local-upload://{file_obj.filename}")
-        sync_lake_and_retrain(force=True)
-        flash(
-            f"Ingested cutout for Galaxy #{gid}, updated ASSET hash, re-trained GMM, and refreshed prices.",
-            "success",
-        )
-    except Exception as exc:
-        flash(f"Upload failed: {exc}", "error")
-    return redirect(url_for("index", tab="pipeline"))
 
 
 if __name__ == "__main__":
