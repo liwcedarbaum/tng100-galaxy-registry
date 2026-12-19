@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TNGTrading — TNG100-1 Galaxy Registry</title>
+  <style>
+    :root {
+      --bg: #0b1120; --surface: #111827; --card: #1e293b; --border: #334155;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --accent2: #818cf8;
+      --green: #10b981; --amber: #f59e0b; --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { background: #0f172a; border-bottom: 1px solid var(--border); padding: 16px 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .brand h1 { font-size: 1.35rem; letter-spacing: 0.3px; }
+    .brand span { color: var(--accent); }
+    .brand p { font-size: 0.82rem; color: var(--muted); }
+    nav { display: flex; gap: 8px; }
+    nav a { text-decoration: none; color: var(--muted); padding: 8px 14px; border-radius: 6px; font-size: 0.9rem; font-weight: 600; border: 1px solid transparent; }
+    nav a.active, nav a:hover { color: var(--text); background: var(--card); border-color: var(--border); }
+    .container { max-width: 1240px; margin: 24px auto; padding: 0 20px 48px; }
+    .flash { padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 0.92rem; border: 1px solid; }
+    .flash.success { background: #064e3b; border-color: #10b981; color: #d1fae5; }
+    .flash.error { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+    .flash.info { background: #1e3a8a; border-color: #38bdf8; color: #e0f2fe; }
+    .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-bottom: 22px; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .kpi .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi .val { font-size: 1.35rem; font-weight: 700; margin-top: 4px; }
+    .kpi .sub { font-size: 0.8rem; color: var(--accent); margin-top: 2px; }
+    .toolbar { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .toolbar select, .toolbar input[type="text"], .toolbar input[type="email"] {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.88rem;
+    }
+    .btn { background: var(--accent); color: #0f172a; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 700; font-size: 0.88rem; cursor: pointer; }
+    .btn:hover { opacity: 0.9; }
+    .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 16px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    .thumb { height: 175px; background: #020617; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--border); position: relative; }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .thumb .no-img { color: var(--muted); font-size: 0.82rem; text-align: center; padding: 12px; }
+    .badge { position: absolute; top: 8px; left: 8px; background: rgba(15,23,42,0.88); border: 1px solid var(--border); padding: 3px 8px; border-radius: 99px; font-size: 0.74rem; color: var(--accent); font-weight: 600; }
+    .card-body { padding: 14px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+    .card-head { display: flex; justify-content: space-between; align-items: baseline; }
+    .gid { font-weight: 700; font-size: 1.02rem; }
+    .price { font-weight: 700; font-size: 1.15rem; color: var(--green); }
+    .meta { font-size: 0.8rem; color: var(--muted); display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+    .panel h2 { font-size: 1.1rem; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+    code { background: var(--card); padding: 2px 6px; border-radius: 4px; font-size: 0.84rem; color: var(--accent); }
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.72); align-items: center; justify-content: center; z-index: 50; }
+    .modal-bg.open { display: flex; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px; width: 100%; max-width: 420px; }
+    .modal h3 { margin-bottom: 8px; }
+    .field { margin: 12px 0; display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 0.84rem; color: var(--muted); }
+    .field input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 9px 10px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1><span>TNG</span>Trading — Galaxy Registry</h1>
+      <p>Illustris TNG100-1 Snapshot 99 &bull; PostgreSQL 19 + SQLAlchemy ORM + ResNet-18 GMM</p>
+    </div>
+    <nav>
+      <a href="{{ url_for('index', tab='catalog') }}" class="{{ 'active' if tab == 'catalog' }}">Storefront Catalog</a>
+      <a href="{{ url_for('index', tab='orders') }}" class="{{ 'active' if tab == 'orders' }}">Orders &amp; Price History</a>
+      <a href="{{ url_for('index', tab='pipeline') }}" class="{{ 'active' if tab == 'pipeline' }}">Admin: Pipeline</a>    </nav>
+  </header>
+
+  <div class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in messages %}
+        <div class="flash {{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <div class="kpi-row">
+      {% for c in class_summary %}
+        <div class="kpi">
+          <div class="label">{{ c.class_name }}</div>
+          <div class="val">{{ c.available_galaxies }} / {{ c.total_galaxies }}</div>
+          <div class="sub">{{ "%.3f"|format(c.scarcity_multiplier) }}x &bull; Avg ${{ "%.2f"|format(c.avg_current_price_usd or 0) }} &bull; {{ c.sold_galaxies }} sold</div>
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if tab == 'catalog' %}
+      <form class="toolbar" method="get" action="{{ url_for('index') }}">
+        <input type="hidden" name="tab" value="catalog" />
+        <select name="class_id">
+          <option value="">All Morphology Classes</option>
+          {% for c in class_summary %}
+            <option value="{{ c.class_id }}" {{ 'selected' if filters.class_id == (c.class_id|string) }}>
+              {{ c.class_name }} ({{ c.available_galaxies }})
+            </option>
+          {% endfor %}
+        </select>
+        <select name="sort">
+          <option value="price_desc" {{ 'selected' if filters.sort == 'price_desc' }}>Price: High to Low</option>
+          <option value="price_asc" {{ 'selected' if filters.sort == 'price_asc' }}>Price: Low to High</option>
+          <option value="mass_desc" {{ 'selected' if filters.sort == 'mass_desc' }}>Stellar Mass: High to Low</option>
+          <option value="gid_asc" {{ 'selected' if filters.sort == 'gid_asc' }}>Galaxy ID: Ascending</option>
+        </select>
+        <input type="text" name="gid" placeholder="Search Galaxy ID..." value="{{ filters.gid }}" size="16" />
+        <label style="font-size:0.86rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
+          <input type="checkbox" name="imaged" value="1" {{ 'checked' if filters.imaged }} /> Imaged only
+        </label>
+        <button class="btn" type="submit">Apply Filters</button>
+      </form>
+
+      <div class="grid">
+        {% for g in catalog %}
+          <div class="card">
+            <div class="thumb">
+              <span class="badge">{{ g.class_name }}</span>
+              {% if g.preview_image_uri %}
+                <img src="{{ url_for('serve_cutout', galaxy_id=g.galaxy_id) }}" alt="Galaxy {{ g.galaxy_id }}" loading="lazy" />
+              {% else %}
+                <div class="no-img">Unimaged Catalog Entry<br/>(Baseline Physical Valuation)</div>
+              {% endif %}
+            </div>
+            <div class="card-body">
+              <div>
+                <div class="card-head">
+                  <span class="gid">Subhalo #{{ g.galaxy_id }}</span>
+                  <span class="price">${{ "%.2f"|format(g.price_usd) }}</span>
+                </div>
+                <div class="meta" style="margin-top:8px;">
+                  <span>Base: ${{ "%.2f"|format(g.base_price_usd) }}</span>
+                  <span>Scarcity: {{ "%.3f"|format(g.scarcity_multiplier) }}x</span>
+                  <span>Mass: {{ "%.2e"|format(g.stellar_mass_msun) }} M&#9737;</span>
+                  <span>Radius: {{ "%.1f"|format(g.half_mass_radius_kpc) }} kpc</span>
+                  <span>Conf: {{ "%.2f"|format(g.class_confidence) if g.class_confidence is not none else "N/A" }}</span>
+                  <span>Z: {{ "%.4f"|format(g.gas_metallicity) }}</span>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:4px;">
+                <button class="btn" style="flex:1;" onclick="openBuyModal({{ g.galaxy_id }}, '{{ g.class_name }}', '{{ '%.2f'|format(g.price_usd) }}')">Buy Deed</button>
+                <a class="btn btn-secondary" style="text-decoration:none;" href="{{ url_for('index', tab='orders', history_gid=g.galaxy_id) }}">History</a>
+              </div>
+            </div>
+          </div>
+        {% else %}
+          <p style="color:var(--muted);">No unsold galaxies matched your filter criteria.</p>
+        {% endfor %}
+      </div>
+
+    {% elif tab == 'orders' %}
+      <div class="panel">
+        <h2>Completed Ownership Deed Orders (SQLAlchemy Eager-Loaded)</h2>
+        {% if orders %}
+          <table>
+            <thead>
+              <tr><th>Order #</th><th>Customer</th><th>Galaxy</th><th>Class</th><th>Certification Code</th><th>Paid (USD)</th><th>Ordered At (UTC)</th></tr>
+            </thead>
+            <tbody>
+              {% for o in orders %}
+                {% for item in o.items %}
+                  <tr>
+                    <td>#{{ o.order_id }}</td>
+                    <td>{{ o.customer.full_name }} <span style="color:var(--muted);">({{ o.customer.email }})</span></td>
+                    <td>#{{ item.galaxy_id }}</td>
+                    <td>{{ item.galaxy.galaxy_class.class_name }}</td>
+                    <td><code>{{ item.certification_code }}</code></td>
+                    <td style="color:var(--green);font-weight:700;">${{ "%.2f"|format(item.price_usd) }}</td>
+                    <td>{{ o.ordered_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                  </tr>
+                {% endfor %}
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <p style="color:var(--muted);">No deeds purchased yet. Buy a galaxy from the Storefront Catalog to test atomic checkout and live scarcity re-pricing.</p>
+        {% endif %}
+      </div>
+
+      <div class="panel">
+        <h2>Append-Only Valuation History Audit</h2>
+        <form method="get" action="{{ url_for('index') }}" style="display:flex;gap:10px;margin-bottom:14px;">
+          <input type="hidden" name="tab" value="orders" />
+          <input type="text" name="history_gid" placeholder="Enter Galaxy ID (e.g. 149170)" value="{{ history_gid }}"
+                 style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 10px;" />
+          <button class="btn" type="submit">Inspect History</button>
+        </form>
+        {% if history_rows %}
+          <table>
+            <thead>
+              <tr><th>Calculated At (UTC)</th><th>Class</th><th>Base Price</th><th>Multiplier</th><th>Final Price</th><th>Current?</th></tr>
+            </thead>
+            <tbody>
+              {% for v in history_rows %}
+                <tr>
+                  <td>{{ v.calculated_at.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] }}</td>
+                  <td>{{ v.galaxy_class.class_name }}</td>
+                  <td>${{ "%.2f"|format(v.base_price_usd) }}</td>
+                  <td>{{ "%.3f"|format(v.scarcity_multiplier) }}x</td>
+                  <td style="font-weight:700;">${{ "%.2f"|format(v.price_usd) }}</td>
+                  <td>{{ "YES" if v.is_current else "Historical" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% elif history_gid %}
+          <p style="color:var(--muted);">No valuation records found for Galaxy #{{ history_gid }}.</p>
+        {% endif %}
+      </div>
+
+    {% elif tab == 'pipeline' %}
+      <div class="panel">
+        <h2>Active ML Model &amp; DIKW Governance Status</h2>
+        {% if metrics %}
+          <div class="meta" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); font-size:0.9rem; gap:10px;">
+            <div>Model Version: <code>{{ metrics.model_version }}</code></div>
+            <div>Training Images: <strong>{{ metrics.num_images }}</strong></div>
+            <div>Selected k: <strong>{{ metrics.selected_k }}</strong> (Silhouette: <strong>{{ metrics.best_silhouette }}</strong>)</div>
+            <div>PCA Explained Variance: <strong>{{ "%.1f"|format(metrics.pca_variance_explained * 100) }}%</strong></div>
+          </div>
+        {% else %}
+          <p style="color:var(--muted);">No training_metrics.json found yet.</p>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('trigger_retrain') }}" style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <button class="btn" type="submit">Scan Data Lake &amp; Re-Train</button>
+          <label style="font-size:0.86rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
+            <input type="checkbox" name="force" value="1" /> Force full re-train even if no files changed
+          </label>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Ingest New Unstructured Galaxy Cutout (Live Re-Training Demo)</h2>
+        <p style="color:var(--muted);font-size:0.88rem;margin-bottom:14px;">
+          Upload a PNG cutout for an unimaged galaxy to validate it, compute its SHA-256 hash, register it in <code>ASSET</code>, and trigger seamless GMM re-training &amp; scarcity re-pricing.
+        </p>
+        <form method="post" action="{{ url_for('upload_cutout') }}" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <select name="galaxy_id" required style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 10px;">
+            <option value="">Select Unimaged Galaxy...</option>
+            {% for gid in unimaged_sample %}
+              <option value="{{ gid }}">Galaxy #{{ gid }}</option>
+            {% endfor %}
+          </select>
+          <input type="file" name="image_file" accept=".png,image/png" required style="color:var(--muted);font-size:0.88rem;" />
+          <button class="btn" type="submit">Upload, Hash &amp; Re-Train</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+
+  <div id="buyModal" class="modal-bg">
+    <div class="modal">
+      <h3 id="modalTitle">Purchase Galaxy Deed</h3>
+      <p id="modalSub" style="color:var(--muted);font-size:0.88rem;"></p>
+      <form method="post" action="{{ url_for('purchase') }}">
+        <input type="hidden" name="galaxy_id" id="modalGid" />
+        <div class="field">
+          <label for="full_name">Full Name</label>
+          <input type="text" name="full_name" id="full_name" placeholder="Louis Cedarbaum" required />
+        </div>
+        <div class="field">
+          <label for="email">Email Address</label>
+          <input type="email" name="email" id="email" placeholder="lc6425@nyu.edu" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeBuyModal()">Cancel</button>
+          <button type="submit" class="btn">Confirm Instant Purchase</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    function openBuyModal(gid, cls, price) {
+      document.getElementById("modalGid").value = gid;
+      document.getElementById("modalTitle").textContent = "Purchase Subhalo #" + gid;
+      document.getElementById("modalSub").textContent = cls + " — Instant price: $" + price + " USD";
+      document.getElementById("buyModal").classList.add("open");
+    }
+    function closeBuyModal() {
+      document.getElementById("buyModal").classList.remove("open");
+    }
+  </script>
+</body>
+</html>
